@@ -18,6 +18,24 @@ uses [semantic versioning](https://semver.org/).
   self-signed/private-CA certificate and neither new variable set will fail to connect after
   upgrading, by design — the alternative (staying silently unverified) is the finding this fixes.
 
+## [1.5.0] - 2026-12-08
+
+### Added
+- MinHash/LSH pre-filter ahead of the semantic-cache cosine scan (`08c95a8`, #35), with the band-match fix
+  in `0069c0b` (#36): fan-out falls from 23% to 3% and lookups run 4-10x faster than brute force.
+- OpenRouter pricing is refreshed at boot and on an interval (`b1c0d42`) - before this, OpenRouter could
+  never win a cost comparison.
+- The slot-value guard so "2024-01-15" no longer matches "2024-03-22", plus the local-model Windows load
+  fix (`b270553`, #37).
+
+### Fixed
+- **The published tarball omitted `lsh.js`** while `semanticCache.js` requires it at load, so
+  `npm install cachegate` installed a package that crashed on startup. `files` now carries it, and
+  `test/pack.test.js` packs the tarball listing and fails on any relative `require` that does not resolve
+  inside it.
+- `package.json` now carries `repository`, `homepage` and `bugs`, so readers arriving from npm can find
+  the project.
+
 ## [1.4.2] - 2026-09-13
 
 ### Security
