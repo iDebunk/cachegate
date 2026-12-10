@@ -6,6 +6,13 @@ uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **A per-request cache bypass**: `X-Cachegate-Off: 1` (`true` / `yes` / `on`) skips both the exact and
+  the semantic lookup and both writes for that request, and dispatches to the provider with the same key
+  and the same payload. Absent or any other value changes nothing. It is a request header, not an
+  environment gate - a caller who needs a fresh answer can ask per request, and a mixed workload can send
+  both paths through the same router and key.
+
 ### Fixed
 - **URL and email literals are no longer folded into the exact-cache key by default** (E100.115).
   `normalizeText` replaced every URL/email with `<var>` before hashing, so two prompts differing only
