@@ -37,6 +37,12 @@ async function chat(client, payload) {
 
   const inputTokens = response.usage.input_tokens;
   const outputTokens = response.usage.output_tokens;
+  // E100.110: Anthropic's prompt-cache fields were silently dropped here, so a request that the provider
+  // served mostly from its own KV cache was recorded as if every prompt token were new - inflating the
+  // "without cachegate" side of the value test and hiding the compounding (README's "Provider prompt
+  // caching + Cachegate's own cache"). Carry them when the provider reports them.
+  const cacheReadInputTokens = typeof response.usage.cache_read_input_tokens === 'number' ? response.usage.cache_read_input_tokens : undefined;
+  const cacheCreationInputTokens = typeof response.usage.cache_creation_input_tokens === 'number' ? response.usage.cache_creation_input_tokens : undefined;
   const costUsd = estimateCost(payload.model, inputTokens, outputTokens);
 
   const toolCall = response.content.find(c => c.type === 'tool_use');
@@ -49,7 +55,12 @@ async function chat(client, payload) {
     provider: 'anthropic',
     model: payload.model,
     latency_ms: latencyMs,
-    usage: { input_tokens: inputTokens, output_tokens: outputTokens },
+    usage: {
+      input_tokens: inputTokens,
+      output_tokens: outputTokens,
+      ...(cacheReadInputTokens !== undefined && { cache_read_input_tokens: cacheReadInputTokens }),
+      ...(cacheCreationInputTokens !== undefined && { cache_creation_input_tokens: cacheCreationInputTokens })
+    },
     cost_usd: costUsd,
     content: textContent,
     tool_calls: toolCall ? [toolCall] : undefined,
@@ -69,6 +80,14 @@ function applyStreamEvent(state, event, onDelta) {
   if (event.type === 'message_start') {
     state.inputTokens = event.message.usage.input_tokens;
     state.outputTokens = event.message.usage.output_tokens || 0;
+    // E100.110: the same prompt-cache fields as chat(); message_start carries them, message_delta
+    // carries the output total that supersedes the provisional one.
+    if (typeof event.message.usage.cache_read_input_tokens === 'number') {
+      state.cacheReadInputTokens = event.message.usage.cache_read_input_tokens;
+    }
+    if (typeof event.message.usage.cache_creation_input_tokens === 'number') {
+      state.cacheCreationInputTokens = event.message.usage.cache_creation_input_tokens;
+    }
   } else if (event.type === 'content_block_delta' && event.delta && event.delta.type === 'text_delta') {
     state.content += event.delta.text;
     onDelta(event.delta.text);
@@ -112,7 +131,12 @@ async function chatStream(client, payload, { onDelta, signal } = {}) {
     provider: 'anthropic',
     model: payload.model,
     latency_ms: latencyMs,
-    usage: { input_tokens: state.inputTokens, output_tokens: state.outputTokens },
+    usage: {
+      input_tokens: state.inputTokens,
+      output_tokens: state.outputTokens,
+      ...(state.cacheReadInputTokens !== undefined && { cache_read_input_tokens: state.cacheReadInputTokens }),
+      ...(state.cacheCreationInputTokens !== undefined && { cache_creation_input_tokens: state.cacheCreationInputTokens })
+    },
     cost_usd: costUsd,
     content: state.content,
     tool_calls: undefined
