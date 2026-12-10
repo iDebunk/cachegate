@@ -57,6 +57,7 @@ const embeddingsDefault = require('./embeddings');
 // stops being enforced by the other. No cycle: cache.js does not require this file.
 const { shapeFields, extractSlots } = require('./cache');
 const lsh = require('./lsh');
+const crypto = require('crypto');
 
 // The shape of a request that demands nothing about the answer's form: no response_format, no tools,
 // no tool_choice, no seed. The semantic shape gate uses it to decide whether an entry carrying no
@@ -128,14 +129,43 @@ function cosineSimilarity(a, b) {
 }
 
 /**
- * The text a semantic match is based on: just the conversation content,
- * not incidental request parameters (temperature, max_tokens) that
- * don't change what's actually being asked.
+ * The text a semantic match is based on (E100.114): ONLY THE LAST USER TURN, not the whole conversation.
+ * With a long shared system prompt (or a document), the local MiniLM reads only the first few hundred
+ * tokens, so embedding `system: ...\nuser: ...` made two DIFFERENT final questions look alike and a wrong
+ * answer could be served. The context is no longer embedded; it must match exactly (contextHashOf below).
  */
+function textOfMessage(m) {
+  return typeof m.content === 'string' ? m.content : JSON.stringify(m.content);
+}
+
+function lastUserIndex(messages) {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    if (messages[i] && messages[i].role === 'user') return i;
+  }
+  return -1;
+}
+
 function extractPromptText(payload) {
-  return payload.messages
-    .map((m) => `${m.role}: ${typeof m.content === 'string' ? m.content : JSON.stringify(m.content)}`)
-    .join('\n');
+  const messages = Array.isArray(payload.messages) ? payload.messages : [];
+  const last = lastUserIndex(messages);
+  if (last === -1) {
+    // No user turn to isolate: fall back to the whole conversation (nothing better to embed).
+    return messages.map((m) => `${m.role}: ${textOfMessage(m)}`).join('\n');
+  }
+  return textOfMessage(messages[last]);
+}
+
+/**
+ * E100.114: everything EXCEPT the last user turn, canonicalized and hashed. A semantic hit is only valid
+ * when this matches EXACTLY - the embedding no longer sees the system prompt or prior turns, so a
+ * different document/system prompt must never share an answer. A hash, not a similarity.
+ */
+function contextHashOf(payload) {
+  const messages = Array.isArray(payload.messages) ? payload.messages : [];
+  const last = lastUserIndex(messages);
+  const context = last === -1 ? messages : messages.filter((_, i) => i !== last);
+  const text = context.map((m) => `${m.role}: ${textOfMessage(m)}`).join('\n');
+  return crypto.createHash('sha256').update(text).digest('hex');
 }
 
 function isEnabled(embeddings = embeddingsDefault) {
@@ -167,6 +197,8 @@ async function findMatch(scope, payload, { threshold = DEFAULT_THRESHOLD, embedd
   // Slot-value guard (22.3 follow-up): the query's own literal date/number
   // multiset, compared against each candidate's stored `slots` below.
   const querySlots = JSON.stringify(extractSlots(queryText));
+  // E100.114: the CONTEXT (system prompt and prior turns) is not embedded; it must match EXACTLY.
+  const queryContextHash = contextHashOf(payload);
 
   let queryEmbedding;
   try {
@@ -194,12 +226,21 @@ async function findMatch(scope, payload, { threshold = DEFAULT_THRESHOLD, embedd
   let shapeSkipped = 0;
   let lshSkipped = 0;
   let slotsSkipped = 0;
+  let contextSkipped = 0;
   for (const line of raw) {
     let record;
     try {
       record = JSON.parse(line);
     } catch {
       continue; // a malformed entry is skipped, not fatal
+    }
+    // E100.114: the context must match EXACTLY. The embedding is of the last user turn only, so a
+    // candidate stored under a different system prompt / history cannot be proven to answer THIS
+    // request; refuse it. Legacy entries carry no contextHash and cannot prove it either -> skipped
+    // (a miss, never a wrong answer) until they age out.
+    if (record.contextHash !== queryContextHash) {
+      contextSkipped += 1;
+      continue;
     }
     // Shape gate. Refuse a candidate that cannot PROVE the shape matches.
     //
@@ -256,6 +297,9 @@ async function findMatch(scope, payload, { threshold = DEFAULT_THRESHOLD, embedd
     // cache that stopped matching, when it is actually refusing a wrong answer.
     console.log(`[semantic] ${slotsSkipped} candidate(s) skipped: literal date/number differs from this request`);
   }
+  if (contextSkipped > 0) {
+    console.log(`[semantic] ${contextSkipped} candidate(s) skipped: system/context differs from this request`);
+  }
   return best;
 }
 
@@ -285,6 +329,9 @@ async function store(scope, payload, entry, { ttlSeconds = DEFAULT_TTL_SECONDS, 
       // Slot-value guard (22.3 follow-up): the literal date/number multiset, so findMatch
       // can refuse a cosine hit across a literal difference. Absent on legacy entries.
       slots: JSON.stringify(extractSlots(extractPromptText(payload))),
+      // E100.114: the system prompt / prior turns, hashed; findMatch refuses a candidate whose context
+      // differs, because the embedding no longer sees it.
+      contextHash: contextHashOf(payload),
       entry,
       storedAt: Date.now()
     }));
@@ -311,6 +358,7 @@ module.exports = {
   listKey,
   cosineSimilarity,
   extractPromptText,
+  contextHashOf,
   DEFAULT_THRESHOLD,
   // exported for test/semanticCache.test.js: the storage format is a compatibility surface (both formats
   // must keep matching), so its round-trip is asserted rather than assumed
