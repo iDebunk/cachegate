@@ -13,6 +13,17 @@ uses [semantic versioning](https://semver.org/).
   environment gate - a caller who needs a fresh answer can ask per request, and a mixed workload can send
   both paths through the same router and key.
 
+### Fixed
+- **The semantic cache could serve a different question's answer under a long shared system prompt**
+  (E100.114). It embedded the whole conversation (`system: …\nuser: …`) as one text, and the local
+  MiniLM reads only the first few hundred tokens — so under a long system prompt or a document, two
+  different final questions embedded almost identically and a wrong answer could be served. It now
+  embeds **only the last user turn**, and requires the **system prompt / prior context to match
+  exactly** (a SHA-256 hash) before any hit. The slot guard still refuses literal date/number
+  differences in that last turn. Entries written before this change were embedded over the whole
+  conversation, so they are **not served** (a miss, never a wrong answer; the list is 200/model with
+  a 1-hour TTL, so it self-heals quickly).
+
 ## [1.5.0] - 2026-12-08
 
 ### Added
@@ -30,17 +41,6 @@ uses [semantic versioning](https://semver.org/).
   inside it.
 - `package.json` now carries `repository`, `homepage` and `bugs`, so readers arriving from npm can find
   the project.
-
-### Fixed
-- **The semantic cache could serve a different question's answer under a long shared system prompt**
-  (E100.114). It embedded the whole conversation (`system: …\nuser: …`) as one text, and the local
-  MiniLM reads only the first few hundred tokens — so under a long system prompt or a document, two
-  different final questions embedded almost identically and a wrong answer could be served. It now
-  embeds **only the last user turn**, and requires the **system prompt / prior context to match
-  exactly** (a SHA-256 hash) before any hit. The slot guard still refuses literal date/number
-  differences in that last turn. Entries written before this change were embedded over the whole
-  conversation, so they are **not served** (a miss, never a wrong answer; the list is 200/model with
-  a 1-hour TTL, so it self-heals quickly).
 
 ## [1.4.2] - 2026-09-13
 
