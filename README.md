@@ -411,6 +411,13 @@ It is per request, not per server, so a mixed workload can send both paths
 through the same router and the same key - which is how cachegate's own value
 test measures "with" and "without" without a second base URL or a second key.
 
+A cache-off request also stays out of request coalescing: concurrent identical
+requests normally share one provider call, but a cache-off request always gets
+its own dispatch and never leads or joins a shared one. Without that, the
+"without" half could be served by a caching call (or a normal request could
+inherit a result that is never cached), and the comparison above would no longer
+be a comparison.
+
 ## Provider prompt caching + Cachegate's own cache - compounding, not fighting
 
 Anthropic and OpenAI both have their own prompt-caching feature,
