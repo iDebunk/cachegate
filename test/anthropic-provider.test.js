@@ -144,3 +144,15 @@ test('chat() prices the cache fields it records', async () => {
   const result = await anthropic.chat(client, payloadWithCacheMarkers());
   assert.equal(result.cost_usd, 250 / 1_000_000);
 });
+
+test('estimateCost prices the 5.5-era ids the fleet runs, including Haiku 5.5\'s long-context tier', () => {
+  assert.equal(anthropic.estimateCost('claude-sonnet-5', 1_000_000, 0), 2.0);
+  assert.equal(anthropic.estimateCost('claude-sonnet-5-5', 0, 1_000_000), 10.0);
+  assert.equal(anthropic.estimateCost('claude-opus-5-5', 1_000_000, 0), 4.0);
+  assert.equal(anthropic.estimateCost('claude-opus-5-5', 0, 1_000_000), 20.0);
+  // Haiku 5.5: $0.10/$0.50 up to 100K prompt tokens; $0.50/$2.50 above.
+  assert.equal(anthropic.estimateCost('claude-haiku-5-5', 100_000, 0), 0.01);
+  assert.equal(anthropic.estimateCost('claude-haiku-5-5', 100_001, 0), 100_001 * 0.5 / 1_000_000);
+  assert.equal(anthropic.estimateCost('claude-haiku-5-5', 0, 1_000_000), 0.5); // short tier: output $0.50/M
+  assert.equal(anthropic.estimateCost('claude-haiku-5-5', 100_001, 1_000_000), (100_001 * 0.5 + 1_000_000 * 2.5) / 1_000_000);
+});
