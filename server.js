@@ -61,6 +61,17 @@ function httpError(status, message, { skipMetric = false } = {}) {
   return err;
 }
 
+// E100.110: the per-request cache-off switch. The value test must send the SAME request through the SAME
+// router with and without caching - a second base URL or a second key would make the two paths differ in
+// more than the cache. So a caller can ask, per request, for both caches to be bypassed: no exact lookup,
+// no semantic lookup (which spends an embedding call), and no write to either. The provider is still
+// called with the same stored key and the same payload. This is the "without" half of E100.110; it is not
+// a customer setting and changes nothing when the header is absent.
+function cacheOffRequested(req) {
+  const raw = req && req.headers ? req.headers['x-cachegate-off'] : undefined;
+  return /^(1|true|yes|on)$/i.test(String(raw ?? '').trim());
+}
+
 // Applies pii.redact() to every string in a messages array (text content
 // and the `text` field of multimodal content parts), returning a NEW
 // array. Non-string content (images, etc.) passes through untouched. Only
@@ -670,6 +681,7 @@ async function graderConfidence(scope, payload, requestedModel, result, traceId)
 // half-working (see ROADMAP.md).
 async function handleStreamingDispatch(req, res, payload, requestedModel, routingDecision, traceId) {
   const scope = req.scope;
+  const cacheOff = cacheOffRequested(req);
   const providerName = providerForModel(payload.model);
   if (!providerName) {
     return res.status(400).json({ error: `Unsupported model: ${payload.model}` });
@@ -717,8 +729,10 @@ async function handleStreamingDispatch(req, res, payload, requestedModel, routin
     return;
   }
 
-  await cache.set(scope, payload, result);
-  await semanticCache.store(scope, payload, result);
+  if (!cacheOff) {
+    await cache.set(scope, payload, result);
+    await semanticCache.store(scope, payload, result);
+  }
 
   res.write(streaming.finalChunk({
     id,
@@ -825,13 +839,17 @@ async function handleCompletion(req, res, traceId) {
     console.warn(`[guardrails] ${policy.decision}: ${policy.reasons.join(', ')}`);
   }
 
+  // E100.110: the "without" half. When the caller asks per request, both caches are bypassed - no
+  // lookup and no write - and only the provider call happens. Same payload, same key, same provider.
+  const cacheOff = cacheOffRequested(req);
+
   // 1. Try the exact-match cache first - free, zero-risk, checked
   // before anything else (keyed on the resolved concrete model, so a
   // routed request and a direct request for the same concrete model
   // share the same cache entries). A hit is served the same way
   // whether or not the caller asked for stream:true - see
   // streamCachedReplay() for the streaming case.
-  const cached = await tracing.withSpan('cache.exact', { trace_id: traceId }, () => cache.get(scope, payload));
+  const cached = cacheOff ? null : await tracing.withSpan('cache.exact', { trace_id: traceId }, () => cache.get(scope, payload));
 
   // R4 (review 2026-09-10): the measurement that decides whether URL/email literal slotting earns its
   // keep. One line per request carrying (a) whether the exact cache hit and (b) which slotting rules
@@ -886,7 +904,7 @@ async function handleCompletion(req, res, traceId) {
   // prompt, not an identical one). This costs one embedding call
   // whether or not it finds anything; see semanticCache.js for why
   // that's a deliberate tradeoff, not overhead to optimize away.
-  const semanticMatch = await tracing.withSpan('cache.semantic', { trace_id: traceId }, () => semanticCache.findMatch(scope, payload));
+  const semanticMatch = cacheOff ? null : await tracing.withSpan('cache.semantic', { trace_id: traceId }, () => semanticCache.findMatch(scope, payload));
   if (semanticMatch) {
     const hit = semanticMatch.entry;
     metrics.record(scope, {
@@ -944,9 +962,7 @@ async function handleCompletion(req, res, traceId) {
     const coalesceSpan = tracing.startSpan('coalescing', { trace_id: traceId });
     let joined;
     try {
-      joined = await coalescing.joinOrRun(
-        cache.buildCacheKey(scope, payload),
-        async () => {
+      const runDispatch = async () => {
         let result;
         let failedOver = false;
         let cascaded = false;
@@ -1069,8 +1085,10 @@ async function handleCompletion(req, res, traceId) {
         // cached. A rejected low-confidence answer was already escalated
         // away inside tryWithCascade, so `result` here is always the final
         // accepted response - never the cheap one we threw away.
-        await cache.set(scope, payload, result);
-        await semanticCache.store(scope, payload, result);
+        if (!cacheOff) {
+          await cache.set(scope, payload, result);
+          await semanticCache.store(scope, payload, result);
+        }
 
         metrics.record(scope, {
           provider: result.provider,
@@ -1085,12 +1103,16 @@ async function handleCompletion(req, res, traceId) {
         });
 
         return { result, failedOver, cascaded };
-        },
-        traceId
-      );
+      };
+      // E100.110: a cache-off request never leads or joins a coalesced group. Leading would let a
+      // later NORMAL request adopt a dispatch that is never cached; joining would serve the "without"
+      // half from a caching-path leader's call and understate the comparison. It dispatches directly.
+      joined = cacheOff
+        ? { result: await runDispatch(), coalesced: false }
+        : await coalescing.joinOrRun(cache.buildCacheKey(scope, payload), runDispatch, traceId);
     } finally {
       if (joined) {
-        coalesceSpan.setAttribute('coalescing.role', joined.coalesced ? 'joiner' : 'leader');
+        coalesceSpan.setAttribute('coalescing.role', cacheOff ? 'bypassed' : (joined.coalesced ? 'joiner' : 'leader'));
         if (joined.coalesced && joined.joinedTraceId) {
           coalesceSpan.setAttribute('coalescing.joined_trace_id', joined.joinedTraceId);
         }
