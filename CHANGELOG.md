@@ -20,6 +20,15 @@ uses [semantic versioning](https://semver.org/).
   slotting is now per-category and **off by default**: `CACHE_KEY_SLOT_URL=true` and
   `CACHE_KEY_SLOT_EMAIL=true` restore the old folding. Self-hosters who relied on URL/email slotting
   for a higher hit rate opt in; the default errs toward a miss.
+- **The semantic cache could serve a different question's answer under a long shared system prompt**
+  (E100.114). It embedded the whole conversation (`system: …\nuser: …`) as one text, and the local
+  MiniLM reads only the first few hundred tokens — so under a long system prompt or a document, two
+  different final questions embedded almost identically and a wrong answer could be served. It now
+  embeds **only the last user turn**, and requires the **system prompt / prior context to match
+  exactly** (a SHA-256 hash) before any hit. The slot guard still refuses literal date/number
+  differences in that last turn. Entries written before this change were embedded over the whole
+  conversation, so they are **not served** (a miss, never a wrong answer; the list is 200/model with
+  a 1-hour TTL, so it self-heals quickly).
 
 ## [1.5.0] - 2026-12-08
 

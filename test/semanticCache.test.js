@@ -124,6 +124,40 @@ test('findMatch() does not match an unrelated prompt under the same model', asyn
   assert.equal(match, null);
 });
 
+test('E100.114: a long shared system prompt + DIFFERENT last questions does not match', async () => {
+  const model = 'router-test-model-114-longctx';
+  // A long shared system prompt whose words dominate the fake embedding when the WHOLE conversation is
+  // embedded (the pre-fix behaviour); the two final questions are plainly different.
+  const system = 'You are a helpful assistant. ' +
+    Array.from({ length: 60 }, (_, i) => `context rule ${i} about the document and the policy and the answer`).join(' ');
+  const storedPayload = { model, messages: [
+    { role: 'system', content: system },
+    { role: 'user', content: 'what is the refund policy for a damaged item' }
+  ]};
+  const query = { model, messages: [
+    { role: 'system', content: system },
+    { role: 'user', content: 'how do I track my shipped order online' }
+  ]};
+  await semanticCache.store(null, storedPayload, { provider: 'openai', model, content: 'the stored answer' }, { embeddings: fakeEmbeddings });
+  const match = await semanticCache.findMatch(null, query, { embeddings: fakeEmbeddings, threshold: 0.93 });
+  assert.equal(match, null, 'a different question under the same long system prompt must not match');
+});
+
+test('E100.114: the SAME last question under a DIFFERENT system prompt does not match (exact context hash)', async () => {
+  const model = 'router-test-model-114-context';
+  const storedPayload = { model, messages: [
+    { role: 'system', content: 'You are a support bot for ACME widgets. Answer about widgets and returns.' },
+    { role: 'user', content: 'what is the refund policy' }
+  ]};
+  const query = { model, messages: [
+    { role: 'system', content: 'You are a support bot for OTHERCO gadgets. Answer about gadgets and returns.' },
+    { role: 'user', content: 'what is the refund policy' }
+  ]};
+  await semanticCache.store(null, storedPayload, { provider: 'openai', model, content: 'widget refund answer' }, { embeddings: fakeEmbeddings });
+  const match = await semanticCache.findMatch(null, query, { embeddings: fakeEmbeddings, threshold: 0.93 });
+  assert.equal(match, null, 'the same question under a different system prompt must not share an answer');
+});
+
 test('findMatch()/store() skip tool-calling requests entirely (never cached, never matched)', async () => {
   const model = 'router-test-model-tools';
   const payload = {
@@ -240,12 +274,15 @@ test('store() writes the new format, and a lookup still matches it', async () =>
   assert.equal(match.entry.content, entry.content);
 });
 
-test('a LEGACY entry already in the list still matches (the upgrade is not a cache flush)', async () => {
+test('E100.114: a LEGACY entry (no contextHash) is NOT served - the semantic list flushes, safe direction', async () => {
   const model = 'router-test-model-legacyentry';
   const payload = { model, messages: [{ role: 'user', content: 'how do I reset my password' }] };
 
-  // Write the OLD shape by hand: a plain JSON number array, no stored norm - exactly what is sitting in
-  // every cache that existed before this change.
+  // Write the OLD shape by hand: a plain JSON number array, no stored norm, no contextHash - exactly what
+  // is sitting in every cache that existed before E100.114. It was embedded over the WHOLE conversation,
+  // which is no longer the text a query is embedded over (the last user turn), so it cannot be proven
+  // compatible. Serving it could reintroduce the wrong-answer bug this row fixes; skipping it is a miss,
+  // never a wrong answer. The semantic list is short-lived (200/model, 1h TTL), so this flush is cheap.
   const vector = await fakeEmbed(semanticCache.extractPromptText(payload));
   await redisClient.client.lPush(
     `SEMANTIC_LIST:${model}`,
@@ -253,9 +290,7 @@ test('a LEGACY entry already in the list still matches (the upgrade is not a cac
   );
 
   const match = await semanticCache.findMatch(null, payload, { embeddings: fakeEmbeddings });
-  assert.ok(match, 'the legacy entry must still be found');
-  assert.equal(match.entry.content, 'legacy answer');
-  assert.ok(match.similarity > 0.99, `expected near-1 similarity against the legacy vector, got ${match.similarity}`);
+  assert.equal(match, null, 'a legacy entry with no contextHash must not be served (safe flush)');
 });
 
 test('a malformed vector is skipped, and the good entry beside it still wins', async () => {
@@ -320,8 +355,10 @@ test('an entry with NO recorded shape is refused to a caller that demands a shap
   const record = JSON.parse(raw);
   assert.ok(record.shape, 'the store must record a shape at all');
   await redisClient.client.del(`SEMANTIC_LIST:${model}`);
+  // Keep contextHash (E100.114) so the CONTEXT gate passes here and this test still isolates the SHAPE
+  // gate: the only field removed is `shape`.
   await redisClient.client.lPush(`SEMANTIC_LIST:${model}`,
-    JSON.stringify({ embedding: record.embedding, entry: record.entry, storedAt: Date.now() }));
+    JSON.stringify({ embedding: record.embedding, contextHash: record.contextHash, entry: record.entry, storedAt: Date.now() }));
 
   const log = console.log;
   console.log = () => {};
