@@ -14,6 +14,12 @@ uses [semantic versioning](https://semver.org/).
   both paths through the same router and key.
 
 ### Fixed
+- **URL and email literals are no longer folded into the exact-cache key by default** (E100.115).
+  `normalizeText` replaced every URL/email with `<var>` before hashing, so two prompts differing only
+  in a URL (or an email) shared one cached answer — a wrong answer, not a miss. Like numbers/dates,
+  slotting is now per-category and **off by default**: `CACHE_KEY_SLOT_URL=true` and
+  `CACHE_KEY_SLOT_EMAIL=true` restore the old folding. Self-hosters who relied on URL/email slotting
+  for a higher hit rate opt in; the default errs toward a miss.
 - **The semantic cache could serve a different question's answer under a long shared system prompt**
   (E100.114). It embedded the whole conversation (`system: …\nuser: …`) as one text, and the local
   MiniLM reads only the first few hundred tokens — so under a long system prompt or a document, two
