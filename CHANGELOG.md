@@ -6,6 +6,14 @@ uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- **URL and email literals are no longer folded into the exact-cache key by default** (E100.115).
+  `normalizeText` replaced every URL/email with `<var>` before hashing, so two prompts differing only
+  in a URL (or an email) shared one cached answer — a wrong answer, not a miss. Like numbers/dates,
+  slotting is now per-category and **off by default**: `CACHE_KEY_SLOT_URL=true` and
+  `CACHE_KEY_SLOT_EMAIL=true` restore the old folding. Self-hosters who relied on URL/email slotting
+  for a higher hit rate opt in; the default errs toward a miss.
+
 ## [1.5.0] - 2026-12-08
 
 ### Added
@@ -23,14 +31,6 @@ uses [semantic versioning](https://semver.org/).
   inside it.
 - `package.json` now carries `repository`, `homepage` and `bugs`, so readers arriving from npm can find
   the project.
-
-### Fixed
-- **URL and email literals are no longer folded into the exact-cache key by default** (E100.115).
-  `normalizeText` replaced every URL/email with `<var>` before hashing, so two prompts differing only
-  in a URL (or an email) shared one cached answer — a wrong answer, not a miss. Like numbers/dates,
-  slotting is now per-category and **off by default**: `CACHE_KEY_SLOT_URL=true` and
-  `CACHE_KEY_SLOT_EMAIL=true` restore the old folding. Self-hosters who relied on URL/email slotting
-  for a higher hit rate opt in; the default errs toward a miss.
 
 ## [1.4.2] - 2026-09-13
 
