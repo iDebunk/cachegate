@@ -1,8 +1,16 @@
 {
   "name": "cachegate",
-  "version": "1.4.2",
+  "version": "1.5.0",
   "description": "Self-hostable, OpenAI-compatible LLM proxy: routes to the cheapest healthy provider, caches responses exactly and semantically, tracks cost and latency per call.",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/iDebunk/cachegate.git"
+  },
+  "homepage": "https://github.com/iDebunk/cachegate#readme",
+  "bugs": {
+    "url": "https://github.com/iDebunk/cachegate/issues"
+  },
   "main": "server.js",
   "bin": {
     "cachegate": "./server.js"
@@ -15,6 +23,7 @@
     "embeddings.js",
     "failover.js",
     "guardrails.js",
+    "lsh.js",
     "metrics.js",
     "pii.js",
     "redisClient.js",
