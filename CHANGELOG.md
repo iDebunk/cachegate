@@ -12,6 +12,15 @@ uses [semantic versioning](https://semver.org/).
   and the same payload. Absent or any other value changes nothing. It is a request header, not an
   environment gate - a caller who needs a fresh answer can ask per request, and a mixed workload can send
   both paths through the same router and key.
+- **Anthropic's prompt-cache usage is no longer dropped**: the adapter carries `cache_read_input_tokens`
+  and `cache_creation_input_tokens` on both the streaming and the non-streaming path, and a caller's
+  `cache_control` markers reach the provider byte-for-byte (E100.110).
+
+### Changed
+- **The Anthropic price table is current, and cache-aware**: the 5.5-era ids the fleet runs are priced
+  (Haiku 5.5's 100K-token long-context tier included), cache reads cost 0.1x and cache writes 1.25x the
+  model's input rate, and a model with no rate returns **null** (unknown) instead of being priced at
+  Sonnet's rate - the router already sorts an unknown price last, so it cannot win as free (E100.116).
 
 ### Fixed
 - **URL and email literals are no longer folded into the exact-cache key by default** (E100.115).
