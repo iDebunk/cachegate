@@ -5,16 +5,47 @@ function buildClient(apiKey) {
   return new Anthropic({ apiKey });
 }
 
-function estimateCost(model, inputTokens, outputTokens) {
-  // Approximate pricing per 1M tokens — update as Anthropic changes rates
-  const rates = {
-    'claude-sonnet-4-5-20250929': { input: 3.0, output: 15.0 },
-    'claude-haiku-4-5-20251001': { input: 0.8, output: 4.0 },
-    'claude-3-5-sonnet-20241022': { input: 3.0, output: 15.0 },
-    'claude-3-5-sonnet-20240620': { input: 3.0, output: 15.0 }
-  };
-  const rate = rates[model] || { input: 3.0, output: 15.0 };
-  return ((inputTokens * rate.input) + (outputTokens * rate.output)) / 1_000_000;
+// USD per 1M tokens. The Console's usage is the authority; these are the published list prices and they
+// change - keep this table current rather than letting a stale default stand in for every model.
+const ANTHROPIC_RATES = {
+  'claude-sonnet-4-5-20250929': { input: 3.0, output: 15.0 },
+  'claude-haiku-4-5-20251001': { input: 1.0, output: 5.0 },
+  'claude-3-5-sonnet-20241022': { input: 3.0, output: 15.0 },
+  'claude-3-5-sonnet-20240620': { input: 3.0, output: 15.0 },
+  // 5.5-era ids the fleet's seats run (E100.110's value test replays their traffic) - the owner's stated
+  // list prices, with Haiku 5.5's long-context tier above 100K prompt tokens.
+  'claude-haiku-5-5': { input: 0.10, output: 0.50, longInput: 0.50, longOutput: 2.50 },
+  'claude-sonnet-5': { input: 2.0, output: 10.0 },
+  'claude-sonnet-5-5': { input: 2.0, output: 10.0 },
+  'claude-opus-5-5': { input: 4.0, output: 20.0 }
+};
+
+// The long-context tier starts when the PROMPT is over this many tokens (Haiku 5.5's published threshold).
+const LONG_CONTEXT_THRESHOLD = 100_000;
+
+// Anthropic's prompt-cache multipliers, relative to the model's input rate: a cache WRITE costs 1.25x and a
+// cache READ 0.1x. E100.116: ignoring them made a request the provider served from its cache look like a
+// full-price prompt (and a heavily cached one undercounted the other way round).
+const CACHE_WRITE_MULTIPLIER = 1.25;
+const CACHE_READ_MULTIPLIER = 0.1;
+
+/**
+ * Cost in USD, or **null when the model has no rate** - "unknown", never a silent Sonnet-priced default.
+ * E100.116: the old fallback priced an unknown model at $3/$15, and the router's cost comparator already
+ * sorts a non-number LAST (router.js comparableCost), so null is both honest and safe for ranking.
+ */
+function estimateCost(model, inputTokens, outputTokens, { cacheReadInputTokens = 0, cacheCreationInputTokens = 0 } = {}) {
+  const rate = ANTHROPIC_RATES[model];
+  if (!rate) return null;
+  const promptTokens = inputTokens + cacheReadInputTokens + cacheCreationInputTokens;
+  const longContext = rate.longInput !== undefined && promptTokens > LONG_CONTEXT_THRESHOLD;
+  const inputRate = longContext ? rate.longInput : rate.input;
+  const outputRate = longContext ? rate.longOutput : rate.output;
+  const inputCost = (inputTokens * inputRate)
+    + (cacheReadInputTokens * inputRate * CACHE_READ_MULTIPLIER)
+    + (cacheCreationInputTokens * inputRate * CACHE_WRITE_MULTIPLIER);
+  const outputCost = outputTokens * outputRate;
+  return (inputCost + outputCost) / 1_000_000;
 }
 
 async function chat(client, payload) {
@@ -43,7 +74,10 @@ async function chat(client, payload) {
   // caching + Cachegate's own cache"). Carry them when the provider reports them.
   const cacheReadInputTokens = typeof response.usage.cache_read_input_tokens === 'number' ? response.usage.cache_read_input_tokens : undefined;
   const cacheCreationInputTokens = typeof response.usage.cache_creation_input_tokens === 'number' ? response.usage.cache_creation_input_tokens : undefined;
-  const costUsd = estimateCost(payload.model, inputTokens, outputTokens);
+  const costUsd = estimateCost(payload.model, inputTokens, outputTokens, {
+    cacheReadInputTokens: cacheReadInputTokens || 0,
+    cacheCreationInputTokens: cacheCreationInputTokens || 0
+  });
 
   const toolCall = response.content.find(c => c.type === 'tool_use');
   const textContent = response.content
@@ -125,7 +159,10 @@ async function chatStream(client, payload, { onDelta, signal } = {}) {
   }
 
   const latencyMs = Date.now() - start;
-  const costUsd = estimateCost(payload.model, state.inputTokens, state.outputTokens);
+  const costUsd = estimateCost(payload.model, state.inputTokens, state.outputTokens, {
+    cacheReadInputTokens: state.cacheReadInputTokens || 0,
+    cacheCreationInputTokens: state.cacheCreationInputTokens || 0
+  });
 
   return {
     provider: 'anthropic',

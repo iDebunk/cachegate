@@ -105,3 +105,54 @@ test('chatStream() returns the cache usage fields as well', async () => {
   assert.equal(result.usage.cache_read_input_tokens, 800, 'the streaming path must not drop the cache read');
   assert.equal(result.usage.cache_creation_input_tokens, 200, 'the streaming path must not drop the cache write');
 });
+
+// E100.116: the price table and the cache multipliers. The old table priced an unknown model at $3/$15
+// (Sonnet's rate) and ignored cache read/write tokens, so a cached request looked full-price.
+
+test('estimateCost uses the current per-model rates, not a default', () => {
+  assert.equal(anthropic.estimateCost('claude-haiku-4-5-20251001', 1_000_000, 0), 1.0);
+  assert.equal(anthropic.estimateCost('claude-haiku-4-5-20251001', 0, 1_000_000), 5.0);
+  assert.equal(anthropic.estimateCost('claude-sonnet-4-5-20250929', 1_000_000, 0), 3.0);
+});
+
+test('estimateCost prices cache reads at 0.1x and cache writes at 1.25x the input rate', () => {
+  const base = { cacheReadInputTokens: 0, cacheCreationInputTokens: 0 };
+  assert.equal(anthropic.estimateCost('claude-haiku-4-5-20251001', 0, 0, { cacheReadInputTokens: 1_000_000 }), 0.1);
+  assert.equal(anthropic.estimateCost('claude-haiku-4-5-20251001', 0, 0, { cacheCreationInputTokens: 1_000_000 }), 1.25);
+  assert.equal(anthropic.estimateCost('claude-haiku-4-5-20251001', 1_000_000, 1_000_000, base), 6.0);
+});
+
+test('estimateCost returns null for a model it has no rate for - never Sonnet by default', () => {
+  assert.equal(anthropic.estimateCost('claude-made-up-9-9', 1_000_000, 1_000_000), null);
+});
+
+test('chat() prices the cache fields it records', async () => {
+  const client = {
+    messages: {
+      create: async () => ({
+        usage: {
+          input_tokens: 10,
+          output_tokens: 5,
+          cache_read_input_tokens: 900,
+          cache_creation_input_tokens: 100
+        },
+        content: [{ type: 'text', text: 'ok' }]
+      })
+    }
+  };
+  // haiku: 10*1 + 900*0.1 + 100*1.25 + 5*5 = 250 token-dollars per million = $0.00025
+  const result = await anthropic.chat(client, payloadWithCacheMarkers());
+  assert.equal(result.cost_usd, 250 / 1_000_000);
+});
+
+test('estimateCost prices the 5.5-era ids the fleet runs, including Haiku 5.5\'s long-context tier', () => {
+  assert.equal(anthropic.estimateCost('claude-sonnet-5', 1_000_000, 0), 2.0);
+  assert.equal(anthropic.estimateCost('claude-sonnet-5-5', 0, 1_000_000), 10.0);
+  assert.equal(anthropic.estimateCost('claude-opus-5-5', 1_000_000, 0), 4.0);
+  assert.equal(anthropic.estimateCost('claude-opus-5-5', 0, 1_000_000), 20.0);
+  // Haiku 5.5: $0.10/$0.50 up to 100K prompt tokens; $0.50/$2.50 above.
+  assert.equal(anthropic.estimateCost('claude-haiku-5-5', 100_000, 0), 0.01);
+  assert.equal(anthropic.estimateCost('claude-haiku-5-5', 100_001, 0), 100_001 * 0.5 / 1_000_000);
+  assert.equal(anthropic.estimateCost('claude-haiku-5-5', 0, 1_000_000), 0.5); // short tier: output $0.50/M
+  assert.equal(anthropic.estimateCost('claude-haiku-5-5', 100_001, 1_000_000), (100_001 * 0.5 + 1_000_000 * 2.5) / 1_000_000);
+});
