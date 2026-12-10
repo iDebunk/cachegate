@@ -59,20 +59,37 @@ function normalizeContent(content) {
 // measurement would drift away from the behaviour it is supposed to be measuring.
 //
 // Order is most-specific-first (URL -> email -> date -> number) so a longer token is not half-consumed
-// by a shorter pattern. URLs and emails are unconditional: an incidental identifier really does want
-// the same answer. Numbers and dates are GATED, default OFF (CACHE_KEY_SLOT_NUMBERS) - a number or a
-// date is very often THE substance of the answer, and on an EXACT cache (no similarity threshold, a
-// guaranteed match) that is a correctness bug rather than a tuning knob.
+// by a shorter pattern.
+//
+// EVERY category is gated and OFF by default (E100.115). A literal is very often THE substance of the
+// answer, and on an EXACT cache (no similarity threshold, a guaranteed match) collapsing it is a
+// correctness bug rather than a tuning knob. URL and email were unconditional until E100.115: two
+// prompts differing only in a URL (or an email) shared one cached answer. Each slotter names its own
+// gate env var; numbers and dates share CACHE_KEY_SLOT_NUMBERS (the flag that already existed).
+//
+// `substance` is SEPARATE from the gate: it marks the date/number slotters whose VALUES the semantic
+// guard (extractSlots, used by semanticCache.js) compares. Email/URL stay out of that guard - gating a
+// semantic match on an incidental identifier would only lower the hit rate, not the false-positive
+// rate - so `substance`, not `gate`, decides what extractSlots reads.
 const SLOTTERS = [
-  { name: 'url', re: /(?:https?:\/\/|www\.)\S+/gi, gated: false },
-  { name: 'email', re: /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, gated: false },
-  { name: 'date', re: /\b\d{4}-\d{2}-\d{2}\b/g, gated: true },
-  { name: 'date', re: /\b\d{1,2}\/\d{1,2}\/\d{2,4}\b/g, gated: true },
-  { name: 'number', re: /\b\d+(?:\.\d+)?\b/g, gated: true }
+  { name: 'url', gate: 'CACHE_KEY_SLOT_URL', substance: false, re: /(?:https?:\/\/|www\.)\S+/gi },
+  { name: 'email', gate: 'CACHE_KEY_SLOT_EMAIL', substance: false, re: /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g },
+  { name: 'date', gate: 'CACHE_KEY_SLOT_NUMBERS', substance: true, re: /\b\d{4}-\d{2}-\d{2}\b/g },
+  { name: 'date', gate: 'CACHE_KEY_SLOT_NUMBERS', substance: true, re: /\b\d{1,2}\/\d{1,2}\/\d{2,4}\b/g },
+  { name: 'number', gate: 'CACHE_KEY_SLOT_NUMBERS', substance: true, re: /\b\d+(?:\.\d+)?\b/g }
 ];
 
+function slottingEnabled(slotter) {
+  return process.env[slotter.gate] === 'true';
+}
 function numbersSlottingEnabled() {
   return process.env.CACHE_KEY_SLOT_NUMBERS === 'true';
+}
+function urlSlottingEnabled() {
+  return process.env.CACHE_KEY_SLOT_URL === 'true';
+}
+function emailSlottingEnabled() {
+  return process.env.CACHE_KEY_SLOT_EMAIL === 'true';
 }
 
 // punctuation folding, whitespace collapse - everything that happens BEFORE slotting.
@@ -91,7 +108,7 @@ function foldText(text) {
 function normalizeText(text) {
   let out = foldText(text);
   for (const slotter of SLOTTERS) {
-    if (slotter.gated && !numbersSlottingEnabled()) continue;
+    if (!slottingEnabled(slotter)) continue; // EVERY category is opt-in; default OFF (E100.115)
     // String.prototype.replace with a /g regex resets lastIndex, so sharing these regex objects
     // between calls is safe (unlike .test()/.exec(), which are stateful - hence match() below).
     out = out.replace(slotter.re, '<var>');
@@ -104,10 +121,9 @@ function normalizeText(text) {
 // can refuse a cosine hit across a literal difference. Only date +
 // number are extracted - those are the two categories step 21.2 already
 // identified as "often THE substance of the answer". Email/URL are
-// deliberately excluded: they are incidental identifiers (step 21.2's own
-// rationale for slotting them unconditionally), so gating a semantic
-// match on them would only lower the hit rate, not the false-positive
-// rate.
+// deliberately excluded from this guard: gating a semantic match on an
+// incidental identifier would only lower the hit rate, not the
+// false-positive rate.
 //
 // NOT gated behind CACHE_KEY_SLOT_NUMBERS: that gate governs whether
 // numbers/dates are FOLDED into the exact-cache key (the dangerous
@@ -125,7 +141,7 @@ function extractSlots(text) {
   const folded = foldText(text);
   const values = [];
   for (const slotter of SLOTTERS) {
-    if (!slotter.gated) continue; // email/URL are incidental, not substance
+    if (!slotter.substance) continue; // email/URL are incidental, not substance
     const found = folded.match(slotter.re);
     if (found) values.push(...found);
   }
@@ -139,7 +155,7 @@ function extractSlots(text) {
 // for data. It reports what the rules MATCH, not what changed the key - a prompt with no URL and one
 // with three URLs are both "url fired", and the hit-rate split is what is being measured.
 function slottingFlags(messages) {
-  const flags = { url: 0, email: 0, date: 0, number: 0, numbers_gate: numbersSlottingEnabled() ? 1 : 0 };
+  const flags = { url: 0, email: 0, date: 0, number: 0, url_gate: urlSlottingEnabled() ? 1 : 0, email_gate: emailSlottingEnabled() ? 1 : 0, numbers_gate: numbersSlottingEnabled() ? 1 : 0 };
   if (!Array.isArray(messages)) return flags;
   for (const message of messages) {
     if (!message || typeof message.content !== 'string') continue;

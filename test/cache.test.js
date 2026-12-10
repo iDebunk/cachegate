@@ -83,10 +83,31 @@ test('buildCacheKey folds structural punctuation (curly quotes/dashes) to ASCII 
   assert.equal(cache.buildCacheKey(null, curly), cache.buildCacheKey(null, ascii));
 });
 
-test('buildCacheKey slots email literals so templated paraphrases share a key (21.2)', () => {
-  const a = { model: 'gpt-4o-mini', messages: [{ role: 'user', content: 'Summarize john@x.com email' }] };
-  const b = { model: 'gpt-4o-mini', messages: [{ role: 'user', content: 'Summarize jane@y.com email' }] };
-  assert.equal(cache.buildCacheKey(null, a), cache.buildCacheKey(null, b));
+test('buildCacheKey does NOT slot email/URL literals by default (E100.115)', () => {
+  delete process.env.CACHE_KEY_SLOT_EMAIL;
+  delete process.env.CACHE_KEY_SLOT_URL;
+  const e1 = { model: 'gpt-4o-mini', messages: [{ role: 'user', content: 'Summarize john@x.com email' }] };
+  const e2 = { model: 'gpt-4o-mini', messages: [{ role: 'user', content: 'Summarize jane@y.com email' }] };
+  assert.notEqual(cache.buildCacheKey(null, e1), cache.buildCacheKey(null, e2)); // different emails -> different answers
+  const u1 = { model: 'gpt-4o-mini', messages: [{ role: 'user', content: 'Summarize https://a.example' }] };
+  const u2 = { model: 'gpt-4o-mini', messages: [{ role: 'user', content: 'Summarize https://b.example' }] };
+  assert.notEqual(cache.buildCacheKey(null, u1), cache.buildCacheKey(null, u2)); // different URLs -> different answers
+});
+
+test('buildCacheKey slots email/URL only when their own gates are on (E100.115)', () => {
+  process.env.CACHE_KEY_SLOT_EMAIL = 'true';
+  process.env.CACHE_KEY_SLOT_URL = 'true';
+  try {
+    const e1 = { model: 'gpt-4o-mini', messages: [{ role: 'user', content: 'Summarize john@x.com email' }] };
+    const e2 = { model: 'gpt-4o-mini', messages: [{ role: 'user', content: 'Summarize jane@y.com email' }] };
+    assert.equal(cache.buildCacheKey(null, e1), cache.buildCacheKey(null, e2));
+    const u1 = { model: 'gpt-4o-mini', messages: [{ role: 'user', content: 'Summarize https://a.example' }] };
+    const u2 = { model: 'gpt-4o-mini', messages: [{ role: 'user', content: 'Summarize https://b.example' }] };
+    assert.equal(cache.buildCacheKey(null, u1), cache.buildCacheKey(null, u2));
+  } finally {
+    delete process.env.CACHE_KEY_SLOT_EMAIL;
+    delete process.env.CACHE_KEY_SLOT_URL;
+  }
 });
 
 test('buildCacheKey does NOT slot numbers/dates by default (21.2 - gated OFF, Claude review 2026-09-06)', () => {
