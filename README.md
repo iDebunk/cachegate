@@ -397,6 +397,20 @@ doesn't have one). That's fine at single-instance, self-hosted volume;
 it is not built to scale past that cap. See `semanticCache.js` for the
 full reasoning.
 
+### Forcing a fresh answer - the per-request cache bypass
+
+A caller who wants a fresh answer can ask for one per request, with the header
+`X-Cachegate-Off: 1` (`true` / `yes` / `on` also work). The request skips both
+caches - no exact lookup, no semantic lookup (so no embedding call), no write to
+either - and goes to the provider with the same key and the same payload. Absent
+or any other value, nothing changes. There is no environment gate: a caller who
+needs a miss can already force one by changing a character of the prompt, so the
+header exists to make that explicit and measurable, not to protect anything.
+
+It is per request, not per server, so a mixed workload can send both paths
+through the same router and the same key - which is how cachegate's own value
+test measures "with" and "without" without a second base URL or a second key.
+
 ## Provider prompt caching + Cachegate's own cache - compounding, not fighting
 
 Anthropic and OpenAI both have their own prompt-caching feature,
