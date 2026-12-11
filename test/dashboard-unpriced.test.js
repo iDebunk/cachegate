@@ -15,7 +15,7 @@ const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'dashboard.htm
 test('the dashboard defines one cost-with-unpriced label and uses it at every dollar site (E100.120)', () => {
   assert.match(html, /function costLabel\(cost, unpriced\)/, 'the shared costLabel helper must exist');
   const uses = (html.match(/costLabel\(/g) || []).length;
-  assert.ok(uses >= 4, `expected the helper plus three render sites, found ${uses} uses`);
+  assert.ok(uses >= 5, `expected the helper plus four render sites, found ${uses} uses`);
 });
 
 test('the Total cost card names the unpriced count when it is > 0, and shows nothing at 0', () => {
@@ -26,4 +26,5 @@ test('every provider view carries the count: the chart table, the bar label, and
   assert.match(html, /costLabel\(data\.by_provider\[name\]\.cost_usd, data\.by_provider\[name\]\.unknown_cost_requests\)/, 'provider chart table');
   assert.match(html, /valueLabel\.textContent = costLabel\(cost, data\.by_provider\[name\]\.unknown_cost_requests\)/, 'provider bar label');
   assert.match(html, /costLabel\(p\.cost_usd, p\.unknown_cost_requests\)/, 'provider table');
+  assert.match(html, /costLabel\(d\.cost_usd, d\.unknown_cost_requests\)/, 'cost-over-time table (the day)');
 });

@@ -432,3 +432,16 @@ test('rangeSummary() reports an unpriced (null) cost as unknown, not as silent z
   assert.equal(today.unknown_cost_requests, 1);
   assert.equal(summary.by_provider.anthropic.unknown_cost_requests, 1);
 });
+
+// E100.124 (review finding at a47e7db): the JSONL path carries null, but the Postgres path carries UNDEFINED -
+// rowFromPg() maps a PG NULL to undefined. A key-less row has the same shape after JSON.parse, so this is the
+// backend-independent arm: `=== null` alone counts neither.
+test('rangeSummary() counts an UNDEFINED unpriced cost too (the Postgres rowFromPg shape) (E100.124)', async () => {
+  const metrics = freshMetrics();
+  appendRaw(metrics, { timestamp: isoDaysAgo(0), provider: 'anthropic', model: 'claude-unpriced-9-9', cache_hit: false });
+  appendRaw(metrics, { timestamp: isoDaysAgo(0), provider: 'anthropic', model: 'claude-haiku-4-5-20251001', cost_usd: 0.01, cache_hit: false });
+  const summary = await metrics.rangeSummary(null, 14);
+  assert.equal(summary.total_cost_usd, 0.01, 'the dollar total holds only the priced row');
+  assert.equal(summary.unknown_cost_requests, 1, 'an undefined cost is unknown too (rowFromPg maps a PG NULL to undefined)');
+  assert.equal(summary.by_provider.anthropic.unknown_cost_requests, 1);
+});

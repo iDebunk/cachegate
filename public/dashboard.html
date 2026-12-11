@@ -725,7 +725,7 @@
     if (viewMode.costChart === 'table') {
       container.appendChild(buildTable(
         ['Date', 'Cost'],
-        data.daily.map(function (d) { return [formatDateLabel(d.date), formatUsd(d.cost_usd)]; }),
+        data.daily.map(function (d) { return [formatDateLabel(d.date), costLabel(d.cost_usd, d.unknown_cost_requests)]; }),
         [false, true]
       ));
       return;

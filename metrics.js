@@ -619,10 +619,13 @@ async function rangeSummary(scope, days = 14) {
   }
   const inRange = rows.filter((r) => r.timestamp && Date.parse(r.timestamp) >= cutoff);
 
+  // E100.120: an unpriced cost is NULL on the JSONL path and UNDEFINED on the Postgres path - rowFromPg()
+  // maps a PG NULL to undefined. `== null` matches both; counting `=== null` alone misses every unpriced row
+  // in Postgres, which is the direction the row forbids: the gap would read as zero spend on the live backend.
   const dailyByDate = new Map();
   const byProvider = {};
   let totalCostUsd = 0;
-  // E100.120: a NULL cost is an UNPRICED model (E100.116), not a free one. It cannot be added to a dollar
+  // A NULL/undefined cost is an UNPRICED model (E100.116), not a free one. It cannot be added to a dollar
   // total, but the dashboard must not present the gap as zero spend either - count it, and say so, on the
   // total, the day and the provider.
   let totalUnknownCost = 0;
@@ -640,7 +643,7 @@ async function rangeSummary(scope, days = 14) {
     bucket.requests += 1;
     bucket.cost_usd += row.cost_usd || 0;
     totalCostUsd += row.cost_usd || 0;
-    if (row.cost_usd === null) { bucket.unknown_cost_requests += 1; totalUnknownCost += 1; }
+    if (row.cost_usd == null) { bucket.unknown_cost_requests += 1; totalUnknownCost += 1; }
 
     if (row.provider) {
       if (!byProvider[row.provider]) {
@@ -649,7 +652,7 @@ async function rangeSummary(scope, days = 14) {
       const p = byProvider[row.provider];
       p.requests += 1;
       p.cost_usd += row.cost_usd || 0;
-      if (row.cost_usd === null) p.unknown_cost_requests += 1;
+      if (row.cost_usd == null) p.unknown_cost_requests += 1;
       if (row.error) p.errorCount += 1;
       else if (typeof row.latency_ms === 'number') p.latencies.push(row.latency_ms);
     }
