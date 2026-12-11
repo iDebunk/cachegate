@@ -38,6 +38,16 @@ uses [semantic versioning](https://semver.org/).
   differences in that last turn. Entries written before this change were embedded over the whole
   conversation, so they are **not served** (a miss, never a wrong answer; the list is 200/model with
   a 1-hour TTL, so it self-heals quickly).
+- **The semantic cache matched two different questions that shared one document** (E100.121). The local
+  MiniLM embeds one pooled vector, so a document placed in the same user turn as the question outweighed
+  the question: two different questions on one document scored up to **1.0000** (400+ words) and ≥0.93 at
+  120 words, and the context hash did not help because the document was inside the embedded turn. It now
+  splits the last user turn at its **final paragraph**: everything before it (the document) joins the
+  **context hash** and must match exactly, and only the final paragraph (the question) is embedded. A
+  final paragraph longer than the embedder's window gets **no semantic match**. Questions asked without a
+  document, and exact-cache behaviour, are unchanged; the recommended fix errs toward a miss, never a
+  wrong answer. (A single-paragraph caller layout with the instruction and text on one turn — e.g. a
+  one-line tagging prompt — has no paragraph boundary and is unaffected; see the row for the residual.)
 
 ## [1.5.0] - 2026-12-08
 

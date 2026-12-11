@@ -65,6 +65,11 @@ const crypto = require('crypto');
 const SHAPE_OF_NEUTRAL = JSON.stringify(shapeFields({}));
 
 const MAX_CANDIDATES_PER_MODEL = Number(process.env.SEMANTIC_CACHE_MAX_CANDIDATES) || 200;
+// E100.121: the local MiniLM (all-MiniLM-L6-v2) reads ~256 tokens. A final paragraph longer than this is
+// truncated by the model, so its vector cannot be trusted - a semantic match is refused for such a paragraph
+// (a miss, never a wrong answer). Word count is a conservative proxy for tokens (~0.7 tokens/word); the docs
+// Q&A question paragraph is short, so this is a pathological guard, not the ordinary path.
+const MAX_EMBED_TEXT_WORDS = Number(process.env.SEMANTIC_CACHE_MAX_EMBED_WORDS) || 180;
 const DEFAULT_TTL_SECONDS = Number(process.env.SEMANTIC_CACHE_TTL_SECONDS) || 3600;
 const DEFAULT_THRESHOLD = Number(process.env.SEMANTIC_CACHE_THRESHOLD) || 0.93;
 
@@ -145,27 +150,64 @@ function lastUserIndex(messages) {
   return -1;
 }
 
+// E100.121: split a text at its LAST line break (PO ruling 7607650163, option (a) - the safe direction).
+// Everything before the last newline (the document / instruction) is hashed and must match exactly; only the
+// final line (the question / the message) is embedded. This covers BOTH the blank-line docs layout
+// ("Document:\n<ctx>\n\nQuestion: <q>") and the single-newline layout ("Document:\n<ctx>\nQuestion: <q>") and
+// the one-line tagging prompt ("Classify ...:\n<msg>"). A text with no newline is a single line - the whole
+// text is the final line, the prefix is empty. A WRONG split (e.g. a multi-line question) costs a hit, never
+// a wrong answer: the pre-line text must match exactly, so a differing prefix is a miss.
+function splitFinalLine(text) {
+  // Normalize CRLF/CR to LF so a Windows-style caller splits the same way (dsk-harness's review note), and
+  // drop trailing whitespace so a trailing newline does not yield an empty final line.
+  const t = String(text == null ? '' : text).replace(/\r\n?/g, '\n').replace(/\s+$/, '');
+  const idx = t.lastIndexOf('\n');
+  if (idx === -1) return { prefix: '', final: t };
+  return { prefix: t.slice(0, idx), final: t.slice(idx + 1) };
+}
+
+function lastTurnParts(messages) {
+  const last = lastUserIndex(messages);
+  if (last === -1) return null;
+  return splitFinalLine(textOfMessage(messages[last]));
+}
+
 function extractPromptText(payload) {
   const messages = Array.isArray(payload.messages) ? payload.messages : [];
-  const last = lastUserIndex(messages);
-  if (last === -1) {
+  const parts = lastTurnParts(messages);
+  if (!parts) {
     // No user turn to isolate: fall back to the whole conversation (nothing better to embed).
     return messages.map((m) => `${m.role}: ${textOfMessage(m)}`).join('\n');
   }
-  return textOfMessage(messages[last]);
+  // E100.121: embed only the FINAL PARAGRAPH of the last user turn (the question), never a document that
+  // shares the turn with it. Two different questions under one document then embed as the two questions
+  // (0.31-0.83 apart on the host), not as the shared document (1.0000).
+  return parts.final;
 }
 
 /**
- * E100.114: everything EXCEPT the last user turn, canonicalized and hashed. A semantic hit is only valid
- * when this matches EXACTLY - the embedding no longer sees the system prompt or prior turns, so a
- * different document/system prompt must never share an answer. A hash, not a similarity.
+ * E100.114 + E100.121: everything EXCEPT the last user turn, PLUS the last user turn's PREFIX (the document
+ * before its final paragraph), canonicalized and hashed. A semantic hit is only valid when this matches
+ * EXACTLY - the embedding no longer sees the system prompt, prior turns, OR the document, so a different
+ * document/system must never share an answer. A hash, not a similarity.
  */
 function contextHashOf(payload) {
   const messages = Array.isArray(payload.messages) ? payload.messages : [];
   const last = lastUserIndex(messages);
-  const context = last === -1 ? messages : messages.filter((_, i) => i !== last);
-  const text = context.map((m) => `${m.role}: ${textOfMessage(m)}`).join('\n');
+  if (last === -1) {
+    const text = messages.map((m) => `${m.role}: ${textOfMessage(m)}`).join('\n');
+    return crypto.createHash('sha256').update(text).digest('hex');
+  }
+  const context = messages.filter((_, i) => i !== last).map((m) => `${m.role}: ${textOfMessage(m)}`).join('\n');
+  const prefix = splitFinalLine(textOfMessage(messages[last])).prefix;
+  const text = prefix ? `${context}\n${prefix}` : context;
   return crypto.createHash('sha256').update(text).digest('hex');
+}
+
+// E100.121: a final paragraph longer than the embedder's window is refused (no semantic match, no store) -
+// the local MiniLM (max_seq_length 256) would truncate it, so its vector cannot represent what is asked.
+function embedTextTooLong(text) {
+  return String(text == null ? '' : text).split(/\s+/).filter(Boolean).length > MAX_EMBED_TEXT_WORDS;
 }
 
 function isEnabled(embeddings = embeddingsDefault) {
@@ -194,6 +236,8 @@ async function findMatch(scope, payload, { threshold = DEFAULT_THRESHOLD, embedd
   // surfaces as an upstream outage rather than a cache miss. Same reasoning that excludes tool calls.
   const shape = JSON.stringify(shapeFields(payload));
   const queryText = extractPromptText(payload);
+  // E100.121: the final paragraph is over the embedder's window - refuse rather than match a truncated vector.
+  if (embedTextTooLong(queryText)) return null;
   // Slot-value guard (22.3 follow-up): the query's own literal date/number
   // multiset, compared against each candidate's stored `slots` below.
   const querySlots = JSON.stringify(extractSlots(queryText));
@@ -308,7 +352,10 @@ async function store(scope, payload, entry, { ttlSeconds = DEFAULT_TTL_SECONDS, 
 
   let embedding;
   try {
-    embedding = await embeddings.embed(extractPromptText(payload));
+    const storeText = extractPromptText(payload);
+    // E100.121: never store a final paragraph the embedder cannot represent - it could never be a valid match.
+    if (embedTextTooLong(storeText)) return false;
+    embedding = await embeddings.embed(storeText);
   } catch (err) {
     console.warn('⚠️ Semantic cache store failed to embed, skipping:', err.message);
     return false;
@@ -358,6 +405,7 @@ module.exports = {
   listKey,
   cosineSimilarity,
   extractPromptText,
+  splitFinalLine,
   contextHashOf,
   DEFAULT_THRESHOLD,
   // exported for test/semanticCache.test.js: the storage format is a compatibility surface (both formats
