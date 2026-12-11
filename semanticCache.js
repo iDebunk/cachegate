@@ -150,24 +150,26 @@ function lastUserIndex(messages) {
   return -1;
 }
 
-// E100.121: split a text at its FINAL blank-line paragraph boundary. The docs layout is
-// "Document:\n<context>\n\nQuestion: <q>" - everything before the last blank line is the document, the final
-// paragraph is the question. A single-paragraph text (a plain question, or the tagging layout
-// "Classify ...:\n<text>" with no blank line) returns an empty prefix and the whole text as the final part.
-function splitFinalParagraph(text) {
-  const s = String(text == null ? '' : text);
-  const re = /\n[ \t]*\n/g;
-  let last = null, m;
-  while ((m = re.exec(s)) !== null) last = m;
-  if (!last) return { prefix: '', final: s };
-  const cut = last.index + last[0].length;
-  return { prefix: s.slice(0, last.index), final: s.slice(cut) };
+// E100.121: split a text at its LAST line break (PO ruling 7607650163, option (a) - the safe direction).
+// Everything before the last newline (the document / instruction) is hashed and must match exactly; only the
+// final line (the question / the message) is embedded. This covers BOTH the blank-line docs layout
+// ("Document:\n<ctx>\n\nQuestion: <q>") and the single-newline layout ("Document:\n<ctx>\nQuestion: <q>") and
+// the one-line tagging prompt ("Classify ...:\n<msg>"). A text with no newline is a single line - the whole
+// text is the final line, the prefix is empty. A WRONG split (e.g. a multi-line question) costs a hit, never
+// a wrong answer: the pre-line text must match exactly, so a differing prefix is a miss.
+function splitFinalLine(text) {
+  // Normalize CRLF/CR to LF so a Windows-style caller splits the same way (dsk-harness's review note), and
+  // drop trailing whitespace so a trailing newline does not yield an empty final line.
+  const t = String(text == null ? '' : text).replace(/\r\n?/g, '\n').replace(/\s+$/, '');
+  const idx = t.lastIndexOf('\n');
+  if (idx === -1) return { prefix: '', final: t };
+  return { prefix: t.slice(0, idx), final: t.slice(idx + 1) };
 }
 
 function lastTurnParts(messages) {
   const last = lastUserIndex(messages);
   if (last === -1) return null;
-  return splitFinalParagraph(textOfMessage(messages[last]));
+  return splitFinalLine(textOfMessage(messages[last]));
 }
 
 function extractPromptText(payload) {
@@ -197,7 +199,7 @@ function contextHashOf(payload) {
     return crypto.createHash('sha256').update(text).digest('hex');
   }
   const context = messages.filter((_, i) => i !== last).map((m) => `${m.role}: ${textOfMessage(m)}`).join('\n');
-  const prefix = splitFinalParagraph(textOfMessage(messages[last])).prefix;
+  const prefix = splitFinalLine(textOfMessage(messages[last])).prefix;
   const text = prefix ? `${context}\n${prefix}` : context;
   return crypto.createHash('sha256').update(text).digest('hex');
 }
@@ -403,7 +405,7 @@ module.exports = {
   listKey,
   cosineSimilarity,
   extractPromptText,
-  splitFinalParagraph,
+  splitFinalLine,
   contextHashOf,
   DEFAULT_THRESHOLD,
   // exported for test/semanticCache.test.js: the storage format is a compatibility surface (both formats

@@ -311,6 +311,10 @@ auth, for local development only.
   `semantic_cache_enabled`; `GET /stats` reports exact and semantic hit
   rates **separately**, not blended - see "Two kinds of cache hit"
   below for why that distinction matters.
+- **A split limitation, stated plainly:** a *single-paragraph* prompt under the embedder's window that
+  carries a shared body and a short question on one line can still match a different question - the
+  splitter cannot see where the question begins, so this residual remains (the value test's real
+  workloads measure how often).
 - Per-request cost and latency tracking, persisted to a local JSONL log
   (`metrics.js`) so routing decisions and `GET /stats` have real
   history to work from, not just a number thrown away after each

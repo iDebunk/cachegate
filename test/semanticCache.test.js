@@ -464,10 +464,34 @@ test('E100.121: positive control - the same question under the same document sti
   assert.ok(m, 'the identical question under the same document must still hit');
 });
 
-test('E100.121 residual: the BANKING77 tagging layout has no blank line, so this fix does NOT split it (stated)', () => {
-  // Documented honestly: "Classify ...:\n<message>" is ONE paragraph; splitFinalParagraph finds no boundary,
-  // so extractPromptText is the whole turn, unchanged from E100.114. The real-model before/after table for
-  // this layout is measured on the host (no MiniLM in a seat); this test pins that the split does not fire.
+test('E100.121 (a): the BANKING77 tagging layout SPLITS at its last line - only the message is embedded', () => {
   const p = { model: 'm', messages: [{ role: 'user', content: 'Classify this customer message into its BANKING77 intent:\nMy card was declined at the store' }] };
-  assert.equal(semanticCache.extractPromptText(p), 'Classify this customer message into its BANKING77 intent:\nMy card was declined at the store');
+  assert.equal(semanticCache.extractPromptText(p), 'My card was declined at the store');
+  assert.equal(semanticCache.extractPromptText(p).includes('Classify'), false, 'the shared instruction joins the hash, not the embedding');
+});
+
+test('E100.121 (a): a SINGLE newline before the question is split too - different questions do not match', async () => {
+  const oneNl = (ctx, q, model) => ({ model: model || 'e121-nl', messages: [
+    { role: 'system', content: 'Answer the question using only the document below. Be brief.' },
+    { role: 'user', content: `Document:\n${ctx}\nQuestion: ${q}` }
+  ] });
+  let bad = [];
+  for (const c of SQUAD_E121.contexts) {
+    for (let i = 0; i < c.questions.length; i++) {
+      for (let j = i + 1; j < c.questions.length; j++) {
+        const model = `e121nl-${c.words}-${i}-${j}`;
+        await semanticCache.store(null, oneNl(c.context, c.questions[i], model), { provider: 'openai', model, content: 'a' }, { embeddings: fakeEmbeddings });
+        const m = await semanticCache.findMatch(null, oneNl(c.context, c.questions[j], model), { embeddings: fakeEmbeddings, threshold: 0.93 });
+        if (m) bad.push(`${c.words}w`);
+      }
+    }
+  }
+  assert.equal(bad.length, 0, `single-newline different-question pairs matched: ${bad.slice(0, 6).join(', ')}`);
+});
+
+test('E100.121 (a): a CRLF prompt splits the same way as LF (dsk-harness review note)', () => {
+  const ctx = SQUAD_E121.contexts.reduce((a, b) => (a.words > b.words ? a : b));
+  const q = ctx.questions[0];
+  const crlf = { model: 'm', messages: [{ role: 'user', content: `Document:\r\n${ctx.context}\r\nQuestion: ${q}` }] };
+  assert.equal(semanticCache.extractPromptText(crlf), `Question: ${q}`);
 });
