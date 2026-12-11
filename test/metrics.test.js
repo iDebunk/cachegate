@@ -417,3 +417,31 @@ test('providerStats(scope) and rangeSummary(scope) both respect the same isolati
   assert.equal(summaryB.by_provider.openai.cost_usd, 0.09);
   assert.equal(summaryB.sample_size, 1);
 });
+
+// E100.120: an unpriced model's cost is null (E100.116). The dollar total cannot include it, but the
+// dashboard must show it as UNKNOWN, not as zero spend - the row counts it on the total, the day and the
+// provider.
+test('rangeSummary() reports an unpriced (null) cost as unknown, not as silent zero spend (E100.120)', async () => {
+  const metrics = freshMetrics();
+  appendRaw(metrics, { timestamp: isoDaysAgo(0), provider: 'anthropic', model: 'claude-unpriced-9-9', cost_usd: null, cache_hit: false });
+  appendRaw(metrics, { timestamp: isoDaysAgo(0), provider: 'anthropic', model: 'claude-haiku-4-5-20251001', cost_usd: 0.01, cache_hit: false });
+  const summary = await metrics.rangeSummary(null, 14);
+  assert.equal(summary.total_cost_usd, 0.01, 'the dollar total holds only the priced row');
+  assert.equal(summary.unknown_cost_requests, 1, 'the unpriced row is counted, not silently zeroed');
+  const today = summary.daily[summary.daily.length - 1];
+  assert.equal(today.unknown_cost_requests, 1);
+  assert.equal(summary.by_provider.anthropic.unknown_cost_requests, 1);
+});
+
+// E100.124 (review finding at a47e7db): the JSONL path carries null, but the Postgres path carries UNDEFINED -
+// rowFromPg() maps a PG NULL to undefined. A key-less row has the same shape after JSON.parse, so this is the
+// backend-independent arm: `=== null` alone counts neither.
+test('rangeSummary() counts an UNDEFINED unpriced cost too (the Postgres rowFromPg shape) (E100.124)', async () => {
+  const metrics = freshMetrics();
+  appendRaw(metrics, { timestamp: isoDaysAgo(0), provider: 'anthropic', model: 'claude-unpriced-9-9', cache_hit: false });
+  appendRaw(metrics, { timestamp: isoDaysAgo(0), provider: 'anthropic', model: 'claude-haiku-4-5-20251001', cost_usd: 0.01, cache_hit: false });
+  const summary = await metrics.rangeSummary(null, 14);
+  assert.equal(summary.total_cost_usd, 0.01, 'the dollar total holds only the priced row');
+  assert.equal(summary.unknown_cost_requests, 1, 'an undefined cost is unknown too (rowFromPg maps a PG NULL to undefined)');
+  assert.equal(summary.by_provider.anthropic.unknown_cost_requests, 1);
+});

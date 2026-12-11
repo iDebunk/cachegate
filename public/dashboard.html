@@ -591,9 +591,16 @@
     container.appendChild(table);
   }
 
+  // E100.120: a dollar figure never stands alone when some of the rows behind it were UNPRICED (cost null,
+  // E100.116). Show the count beside the number when it is > 0, and nothing at 0 - a clean total that
+  // silently leaves those rows out is the direction the row forbids.
+  function costLabel(cost, unpriced) {
+    return formatUsd(cost) + (unpriced > 0 ? ' - ' + unpriced + ' unpriced' : '');
+  }
+
   function renderKpis(data) {
     var tiles = [
-      { label: 'Total cost (' + data.days + 'd)', value: formatUsd(data.total_cost_usd), spark: data.daily.map(function (d) { return d.cost_usd; }) },
+      { label: 'Total cost (' + data.days + 'd)' + (data.unknown_cost_requests > 0 ? ' - ' + data.unknown_cost_requests + ' unpriced' : ''), value: formatUsd(data.total_cost_usd), spark: data.daily.map(function (d) { return d.cost_usd; }) },
       { label: 'Saved (' + data.days + 'd)', value: formatUsd(data.saved_usd), spark: data.daily.map(function (d) { return d.saved_usd; }) },
       { label: 'Total requests', value: formatCount(data.sample_size) },
       { label: 'Exact hit rate', value: formatPercent(data.cache_hit_rate.exact) },
@@ -718,7 +725,7 @@
     if (viewMode.costChart === 'table') {
       container.appendChild(buildTable(
         ['Date', 'Cost'],
-        data.daily.map(function (d) { return [formatDateLabel(d.date), formatUsd(d.cost_usd)]; }),
+        data.daily.map(function (d) { return [formatDateLabel(d.date), costLabel(d.cost_usd, d.unknown_cost_requests)]; }),
         [false, true]
       ));
       return;
@@ -987,7 +994,7 @@
     if (viewMode.providerChart === 'table') {
       container.appendChild(buildTable(
         ['Provider', 'Cost'],
-        names.map(function (name) { return [name, formatUsd(data.by_provider[name].cost_usd)]; }),
+        names.map(function (name) { return [name, costLabel(data.by_provider[name].cost_usd, data.by_provider[name].unknown_cost_requests)]; }),
         [false, true]
       ));
       return;
@@ -1033,7 +1040,7 @@
       valueLabel.setAttribute('class', 'direct-label');
       valueLabel.setAttribute('x', padL + barLen + 8);
       valueLabel.setAttribute('y', y + barH / 2 + 4);
-      valueLabel.textContent = formatUsd(cost);
+      valueLabel.textContent = costLabel(cost, data.by_provider[name].unknown_cost_requests);
       svg.appendChild(valueLabel);
 
       var hitRect = document.createElementNS(SVG_NS, 'rect');
@@ -1070,7 +1077,7 @@
       ['Provider', 'Requests', 'Cost', 'Error rate', 'Avg latency'],
       names.map(function (name) {
         var p = data.by_provider[name];
-        return [name, formatCount(p.requests), formatUsd(p.cost_usd), formatPercent(p.errorRate), formatMs(p.avgLatencyMs)];
+        return [name, formatCount(p.requests), costLabel(p.cost_usd, p.unknown_cost_requests), formatPercent(p.errorRate), formatMs(p.avgLatencyMs)];
       }),
       [false, true, true, true, true]
     ));
