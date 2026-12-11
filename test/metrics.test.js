@@ -417,3 +417,18 @@ test('providerStats(scope) and rangeSummary(scope) both respect the same isolati
   assert.equal(summaryB.by_provider.openai.cost_usd, 0.09);
   assert.equal(summaryB.sample_size, 1);
 });
+
+// E100.120: an unpriced model's cost is null (E100.116). The dollar total cannot include it, but the
+// dashboard must show it as UNKNOWN, not as zero spend - the row counts it on the total, the day and the
+// provider.
+test('rangeSummary() reports an unpriced (null) cost as unknown, not as silent zero spend (E100.120)', async () => {
+  const metrics = freshMetrics();
+  appendRaw(metrics, { timestamp: isoDaysAgo(0), provider: 'anthropic', model: 'claude-unpriced-9-9', cost_usd: null, cache_hit: false });
+  appendRaw(metrics, { timestamp: isoDaysAgo(0), provider: 'anthropic', model: 'claude-haiku-4-5-20251001', cost_usd: 0.01, cache_hit: false });
+  const summary = await metrics.rangeSummary(null, 14);
+  assert.equal(summary.total_cost_usd, 0.01, 'the dollar total holds only the priced row');
+  assert.equal(summary.unknown_cost_requests, 1, 'the unpriced row is counted, not silently zeroed');
+  const today = summary.daily[summary.daily.length - 1];
+  assert.equal(today.unknown_cost_requests, 1);
+  assert.equal(summary.by_provider.anthropic.unknown_cost_requests, 1);
+});

@@ -622,6 +622,10 @@ async function rangeSummary(scope, days = 14) {
   const dailyByDate = new Map();
   const byProvider = {};
   let totalCostUsd = 0;
+  // E100.120: a NULL cost is an UNPRICED model (E100.116), not a free one. It cannot be added to a dollar
+  // total, but the dashboard must not present the gap as zero spend either - count it, and say so, on the
+  // total, the day and the provider.
+  let totalUnknownCost = 0;
   let exactHits = 0;
   let semanticHits = 0;
   let misses = 0;
@@ -630,20 +634,22 @@ async function rangeSummary(scope, days = 14) {
   for (const row of inRange) {
     const date = row.timestamp.slice(0, 10); // YYYY-MM-DD (UTC, from toISOString())
     if (!dailyByDate.has(date)) {
-      dailyByDate.set(date, { date, requests: 0, cost_usd: 0, saved_usd: 0, exact_hits: 0, semantic_hits: 0, misses: 0, errors: 0 });
+      dailyByDate.set(date, { date, requests: 0, cost_usd: 0, unknown_cost_requests: 0, saved_usd: 0, exact_hits: 0, semantic_hits: 0, misses: 0, errors: 0 });
     }
     const bucket = dailyByDate.get(date);
     bucket.requests += 1;
     bucket.cost_usd += row.cost_usd || 0;
     totalCostUsd += row.cost_usd || 0;
+    if (row.cost_usd === null) { bucket.unknown_cost_requests += 1; totalUnknownCost += 1; }
 
     if (row.provider) {
       if (!byProvider[row.provider]) {
-        byProvider[row.provider] = { requests: 0, cost_usd: 0, errorCount: 0, latencies: [] };
+        byProvider[row.provider] = { requests: 0, cost_usd: 0, unknown_cost_requests: 0, errorCount: 0, latencies: [] };
       }
       const p = byProvider[row.provider];
       p.requests += 1;
       p.cost_usd += row.cost_usd || 0;
+      if (row.cost_usd === null) p.unknown_cost_requests += 1;
       if (row.error) p.errorCount += 1;
       else if (typeof row.latency_ms === 'number') p.latencies.push(row.latency_ms);
     }
@@ -670,6 +676,7 @@ async function rangeSummary(scope, days = 14) {
     providerSummary[name] = {
       requests: p.requests,
       cost_usd: p.cost_usd,
+      unknown_cost_requests: p.unknown_cost_requests,
       errorRate: p.requests ? p.errorCount / p.requests : 0,
       avgLatencyMs: p.latencies.length ? p.latencies.reduce((sum, v) => sum + v, 0) / p.latencies.length : null
     };
@@ -679,6 +686,7 @@ async function rangeSummary(scope, days = 14) {
     days,
     sample_size: inRange.length,
     total_cost_usd: totalCostUsd,
+    unknown_cost_requests: totalUnknownCost,
     saved_usd: savings.total,
     cache_hit_rate: {
       exact: inRange.length ? exactHits / inRange.length : 0,
