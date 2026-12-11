@@ -1,0 +1,113 @@
+{
+ "_licence": "SQuAD v1.1 train, rajpurkar/squad, CC BY-SA 4.0 (https://rajpurkar.github.io/SQuAD-explorer/). Context+questions from the E100.121 fixture (claude-host #522 7607270650).",
+ "contexts": [
+  {
+   "words": 24,
+   "context": "Materialism developed, possibly independently, in several geographically separated regions of Eurasia during what Karl Jaspers termed the Axial Age (approximately 800 to 200 BC).",
+   "questions": [
+    "Who coined the Axial Age?",
+    "In what part of the world did materialism develop during the Axial Age?"
+   ]
+  },
+  {
+   "words": 29,
+   "context": "On 12 March 1999, the Czech Republic, Hungary, and Poland joined NATO; Bulgaria, Estonia, Latvia, Lithuania, Romania, and Slovakia joined in March 2004; Albania joined on 1 April 2009.",
+   "questions": [
+    "Which former Eastern Bloc country was the latest to join NATO?",
+    "In which year did Poland join NATO?",
+    "In which year did Slovakia join NATO? "
+   ]
+  },
+  {
+   "words": 31,
+   "context": "Materialism is a form of philosophical monism which holds that matter is the fundamental substance in nature, and that all phenomena, including mental phenomena and consciousness, are identical with material interactions.",
+   "questions": [
+    "What is materialism?",
+    "In nature, this is an essential substance?"
+   ]
+  },
+  {
+   "words": 120,
+   "context": "The first written account of a game played was on October 15, 1862, on the Montreal Cricket Grounds. It was between the First Battalion Grenadier Guards and the Second Battalion Scots Fusilier Guards resulting in a win by the Grenadier Guards 3 goals, 2 rouges to nothing.[citation needed] In 1864, at Trinity College, Toronto, F. Barlow Cumberland, Frederick A. Bethune, and Christopher Gwynn, one of the founders of Milton, Massachusetts, devised rules based on rugby football. The game gradually gained a following, with the Hamilton Football Club formed on November 3, 1869, (the oldest football club in Canada). Montreal formed a team April 8, 1872, Toronto was formed on October 4, 1873, and the Ottawa FBC on September 20, 1876.",
+   "questions": [
+    "On which date was the first Canadian football game for which a written record has survived?",
+    "Which team won the first recorded Canadian football game?",
+    "What is the oldest football club in Canada?",
+    "Which founder of Milton, MA also helped develop the rules of Canadian football?",
+    "What was the first final score recorded of a Canadian football game?"
+   ]
+  },
+  {
+   "words": 121,
+   "context": "Captain John Charles Marshall and Thomas Gilbert visited the islands in 1788. The islands were named for Marshall on Western charts, although the natives have historically named their home \"jolet jen Anij\" (Gifts from God). Around 1820, Russian explorer Adam Johann von Krusenstern and the French explorer Louis Isidore Duperrey named the islands after John Marshall, and drew maps of the islands. The designation was repeated later on British maps.[citation needed] In 1824 the crew of the American whaler Globe mutinied and some of the crew put ashore on Mulgrave Island. One year later, the American schooner Dolphin arrived and picked up two boys, the last survivors of a massacre by the natives due to their brutal treatment of the women.:2",
+   "questions": [
+    "Who arrived at the Marshall Islands in 1788?",
+    "What do natives of the Marshall Islands call their country?",
+    "Which Russian was involved in naming the Marshall Islands?",
+    "Which French citizen was involved in naming the Marshall Islands?",
+    "At what island did the Globe arrive in 1824?"
+   ]
+  },
+  {
+   "words": 121,
+   "context": "Hospital Vilardebó is the only psychiatric hospital in Montevideo. Named after the physician and naturalist Teodoro Vilardebó Matuliche, it opened 21 May 1880. The hospital was originally one of the best of Latin America and in 1915 grew to 1,500 inpatients. Today the hospital is very deteriorated, with broken walls and floors, lack of medicines, beds, and rooms for the personnel. It has an emergency service, outpatient, clinic and inpatient rooms and employs approximately 610 staff, psychologists, psychiatrists, social workers, administrators, guards, among others. The average patient age is 30 years; more than half of the patients arrive by court order; 42% suffer from schizophrenia, 18% from depression and mania, and there are also a high percentage of drug addicted patients.",
+   "questions": [
+    "What is the only psychiatric hospital in Montevideo?",
+    "Who is Hospital Vilardebo named after?",
+    "When did the Hospital Vilardebo open?",
+    "How many inpatients did the the Hospital Vilardebo have in 1915?"
+   ]
+  },
+  {
+   "words": 200,
+   "context": "The university is affiliated with the Congregation of Holy Cross (Latin: Congregatio a Sancta Cruce, abbreviated postnominals: \"CSC\"). While religious affiliation is not a criterion for admission, more than 93% of students identify as Christian, with over 80% of the total being Catholic. Collectively, Catholic Mass is celebrated over 100 times per week on campus, and a large campus ministry program provides for the faith needs of the community. There are multitudes of religious statues and artwork around campus, most prominent of which are the statue of Mary on the Main Building, the Notre Dame Grotto, and the Word of Life mural on Hesburgh Library depicting Christ as a teacher. Additionally, every classroom displays a crucifix. There are many religious clubs (catholic and non-Catholic) at the school, including Council #1477 of the Knights of Columbus (KOC), Baptist Collegiate Ministry (BCM), Jewish Club, Muslim Student Association, Orthodox Christian Fellowship, The Mormon Club, and many more. The Notre Dame KofC are known for being the first collegiate council of KofC, operating a charitable concession stand during every home football game and owning their own building on campus which can be used as a cigar lounge. Fifty-seven chapels are located throughout the campus.",
+   "questions": [
+    "What is Congregation of Holy Cross in Latin?",
+    "What percentage of Notre Dame students feel they are Christian?",
+    "How often is Catholic mass held at Notre Dame in a week?",
+    "How many chapels are on the Notre Dame campus?",
+    "What amount of the student body of Notre Dame identifies as Catholic?"
+   ]
+  },
+  {
+   "words": 203,
+   "context": "In contrast, Joseph Smith, the founder of the Latter Day Saint movement, taught: \"There is no such thing as immaterial matter. All spirit is matter, but it is more fine or pure, and can only be discerned by purer eyes; We cannot see it; but when our bodies are purified we shall see that it is all matter.\" This spirit element has always existed; it is co-eternal with God. It is also called \"intelligence\" or \"the light of truth\", which like all observable matter \"was not created or made, neither indeed can be\". Members of the Church of Jesus Christ of Latter-day Saints view the revelations of Joseph Smith as a restoration of original Christian doctrine, which they believe post-apostolic theologians began to corrupt in the centuries after Christ. The writings of many[quantify] of these theologians indicate a clear influence of Greek metaphysical philosophies such as Neoplatonism, which characterized divinity as an utterly simple, immaterial, formless, substance/essence (ousia) that transcended all that was physical. Despite strong opposition from many Christians, this metaphysical depiction of God eventually became incorporated into the doctrine of the Christian church, displacing the original Judeo-Christian concept of a physical, corporeal God who created humans in His image and likeness.",
+   "questions": [
+    "Neoplatonism describes divinity as what?",
+    "Which religious group strongly opposed the idea of Neoplatonism?"
+   ]
+  },
+  {
+   "words": 210,
+   "context": "The Lobund Institute grew out of pioneering research in germ-free-life which began in 1928. This area of research originated in a question posed by Pasteur as to whether animal life was possible without bacteria. Though others had taken up this idea, their research was short lived and inconclusive. Lobund was the first research organization to answer definitively, that such life is possible and that it can be prolonged through generations. But the objective was not merely to answer Pasteur's question but also to produce the germ free animal as a new tool for biological and medical research. This objective was reached and for years Lobund was a unique center for the study and production of germ free animals and for their use in biological and medical investigations. Today the work has spread to other universities. In the beginning it was under the Department of Biology and a program leading to the master's degree accompanied the research program. In the 1940s Lobund achieved independent status as a purely research organization and in 1950 was raised to the status of an Institute. In 1958 it was brought back into the Department of Biology as integral part of that department, but with its own program leading to the degree of PhD in Gnotobiotics.",
+   "questions": [
+    "Work on a germ-free-life ended up in the creation of which Notre Dame institute?",
+    "Around what time did Lobund of Notre Dame become independent?",
+    "In what year did Lobund at Notre Dame become an Institute?",
+    "The Lobund Institute was merged into the Department of Biology at Notre Dame in what year?",
+    "When did study of a germ-free-life begin at Notre Dame?"
+   ]
+  },
+  {
+   "words": 400,
+   "context": "The average annual rainfall ranges from very low in the northern and southern fringes of the desert to nearly non-existent over the central and the eastern part. The thin northern fringe of the desert receives more winter cloudiness and rainfall due to the arrival of low pressure systems over the Mediterranean Sea along the polar front, although very attenuated by the rain shadow effects of the mountains and the annual average rainfall ranges from 100 mm (3,93 in) to 250 mm (9,84 in). For example, Biskra, Algeria and Ouarzazate, Morocco are found in this zone. The southern fringe of the desert along the border with the Sahel receives summer cloudiness and rainfall due to the arrival of the Intertropical Convergence Zone from the south and the annual average rainfall ranges from 100 mm (3,93 in) to 250 mm (9,84 in). For example, Timbuktu, Mali and Agadez, Niger are found in this zone. The vast central hyper-arid core of the desert is virtually never affected by northerly or southerly atmospheric disturbances and permanently remains under the influence of the strongest anticyclonic weather regime and the annual average rainfall can drop to less than 1 mm (0.04 in). In fact, most of the Sahara receives less than 20 mm (0.79 in). Of the 9,000,000 km2 of desert land in the Sahara, an area of about 2,800,000 km2 (about 31% of the total area) receives an annual average rainfall amount of 10 mm (0.39 in) or less, while some 1,500,000 km2 (about 17% of the total area) receive an average of 5 mm or less. The annual average rainfall is virtually zero over a wide area of some 1,000,000 km2 in the eastern Sahara comprising deserts of Libya, Egypt and Sudan (Tazirbu, Kufra, Dakhla, Kharga, Farafra, Siwa, Asyut, Sohag, Luxor, Aswan, Abu Simbel, Wadi Halfa) where the long-term mean approximates 0.5 mm per year. The rainfall is very unreliable and erratic in the Sahara as it may vary considerably year by year. In full contrast to the negligible annual rainfall amounts, the annual rates of potential evaporation are extraordinarily high, roughly ranging from 2,500 mm/year to more than 6,000 mm/year in the whole desert. Nowhere else on Earth has air been found as dry and evaporative as in the Sahara region. With such an evaporative power, the Sahara can only be desiccated and dried out further more and the moisture deficit is tremendous.",
+   "questions": [
+    "What is the reason the northern fringe receives more   cloudiness and rainfall?",
+    "What is the average rainfall of the Sahara?",
+    "How much desert land is the Sahara?",
+    "What causes the southern fringe to receive cloudiness and   rainfall?"
+   ]
+  },
+  {
+   "words": 653,
+   "context": "The sky is usually clear above the desert and the sunshine duration is extremely high everywhere in the Sahara. Most of the desert enjoys more than 3,600 h of bright sunshine annually or over 82% of the time and a wide area in the eastern part experiences in excess of 4,000 h of bright sunshine a year or over 91% of the time, and the highest values are very close to the theoretical maximum value. A value of 4,300 h or 98% of the time would be recorded in Upper Egypt (Aswan, Luxor) and in the Nubian Desert (Wadi Halfa). The annual average direct solar irradiation is around 2,800 kWh/(m2 year) in the Great Desert. The Sahara has a huge potential for solar energy production. The constantly high position of the sun, the extremely low relative humidity, the lack of vegetation and rainfall make the Great Desert the hottest continuously large area worldwide and certainly the hottest place on Earth during summertime in some spots. The average high temperature exceeds 38 °C (100.4 °F) - 40 °C (104 °F) during the hottest month nearly everywhere in the desert except at very high mountainous areas. The highest officially recorded average high temperature was 47 °C (116.6 °F) in a remote desert town in the Algerian Desert called Bou Bernous with an elevation of 378 meters above sea level. It's the world's highest recorded average high temperature and only Death Valley, California rivals it. Other hot spots in Algeria such as Adrar, Timimoun, In Salah, Ouallene, Aoulef, Reggane with an elevation between 200 and 400 meters above sea level get slightly lower summer average highs around 46 °C (114.8 °F) during the hottest months of the year. Salah, well known in Algeria for its extreme heat, has an average high temperature of 43.8 °C (110.8 °F), 46.4 °C (115.5 °F), 45.5 (113.9 °F). Furthermore, 41.9 °C (107.4 °F) in June, July, August and September. In fact, there are even hotter spots in the Sahara, but they are located in extremely remote areas, especially in the Azalai, lying in northern Mali. The major part of the desert experiences around 3 – 5 months when the average high strictly exceeds 40 °C (104 °F). The southern central part of the desert experiences up to 6 – 7 months when the average high temperature strictly exceeds 40 °C (104 °F) which shows the constancy and the length of the really hot season in the Sahara. Some examples of this are Bilma, Niger and Faya-Largeau, Chad. The annual average daily temperature exceeds 20 °C (68 °F) everywhere and can approach 30 °C (86 °F) in the hottest regions year-round. However, most of the desert has a value in excess of 25 °C (77 °F). The sand and ground temperatures are even more extreme. During daytime, the sand temperature is extremely high as it can easily reach 80 °C (176 °F) or more. A sand temperature of 83.5 °C (182.3 °F) has been recorded in Port Sudan. Ground temperatures of 72 °C (161.6 °F) have been recorded in the Adrar of Mauritania and a value of 75 °C (167 °F) has been measured in Borkou, northern Chad. Due to lack of cloud cover and very low humidity, the desert usually features high diurnal temperature variations between days and nights. However, it's a myth that the nights are cold after extremely hot days in the Sahara. The average diurnal temperature range is typically between 13 °C (55.4 °F) and 20 °C (68 °F). The lowest values are found along the coastal regions due to high humidity and are often even lower than 10 °C (50 °F), while the highest values are found in inland desert areas where the humidity is the lowest, mainly in the southern Sahara. Still, it's true that winter nights can be cold as it can drop to the freezing point and even below, especially in high-elevation areas.",
+   "questions": [
+    "What is the largest hottest continuously large area   worldwide?",
+    "What is the value temperature of most of the desert?",
+    "What percent of time is the sun generally over most of the   desert?",
+    "What is the annual average direct solar irradiation?",
+    "During daytime how high can the temperatures reach?"
+   ]
+  }
+ ]
+}
